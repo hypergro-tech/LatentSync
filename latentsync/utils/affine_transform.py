@@ -41,7 +41,7 @@ class AlignRestore(object):
         cropped_face = rearrange(cropped_face.squeeze(0), "c h w -> h w c").cpu().numpy().astype(np.uint8)
         return cropped_face, affine_matrix
 
-    def restore_img(self, input_img, face, affine_matrix):
+    def restore_img(self, input_img, face, affine_matrix, return_soft_mask=False):
         h, w, _ = input_img.shape
 
         if isinstance(affine_matrix, np.ndarray):
@@ -95,7 +95,10 @@ class AlignRestore(object):
         img_back = img_back.clamp(0, 255)
         img_back = rearrange(img_back, "c h w -> h w c").contiguous().to(dtype=torch.uint8)
         img_back = img_back.cpu().numpy()
-        
+
+        if return_soft_mask:
+            # (h, w) weight of the pasted face in the output, used to build an exact paste-back mask
+            return img_back, inv_soft_mask[0]
         return img_back
 
     def transformation_from_points(self, points1: torch.Tensor, points0: torch.Tensor, smooth=True, p_bias=None):

@@ -23,6 +23,10 @@ from .affine_transform import AlignRestore
 from .face_detector import FaceDetector
 
 
+class FaceNotDetectedError(RuntimeError):
+    """Raised when no usable face is found in a frame."""
+
+
 def load_fixed_mask(resolution: int, mask_image_path="latentsync/utils/mask.png") -> torch.Tensor:
     mask_image = cv2.imread(mask_image_path)
     mask_image = cv2.cvtColor(mask_image, cv2.COLOR_BGR2RGB)
@@ -33,7 +37,7 @@ def load_fixed_mask(resolution: int, mask_image_path="latentsync/utils/mask.png"
 
 
 class ImageProcessor:
-    def __init__(self, resolution: int = 512, device: str = "cpu", mask_image=None):
+    def __init__(self, resolution: int = 512, device: str = "cpu", mask_image=None, face_detector=None):
         self.resolution = resolution
         self.resize = transforms.Resize(
             (resolution, resolution), interpolation=transforms.InterpolationMode.BICUBIC, antialias=True
@@ -47,7 +51,11 @@ class ImageProcessor:
         else:
             self.mask_image = mask_image
 
-        if device == "cpu":
+        # Loading a FaceDetector is slow, so callers can pass in a shared one.
+        # The restorer above keeps per-video smoothing state, so it must not be shared between videos.
+        if face_detector is not None:
+            self.face_detector = face_detector
+        elif device == "cpu":
             self.face_detector = None
         else:
             self.face_detector = FaceDetector(device=device)
@@ -57,7 +65,7 @@ class ImageProcessor:
             raise NotImplementedError("Using the CPU for face detection is not supported")
         bbox, landmark_2d_106 = self.face_detector(image)
         if bbox is None:
-            raise RuntimeError("Face not detected")
+            raise FaceNotDetectedError("Face not detected")
 
         pt_left_eye = np.mean(landmark_2d_106[[43, 48, 49, 51, 50]], axis=0)  # left eyebrow center
         pt_right_eye = np.mean(landmark_2d_106[101:106], axis=0)  # right eyebrow center
